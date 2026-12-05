@@ -1,0 +1,84 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudSync | Dashboard Collection</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #101827;
+            color: white;
+            padding: 50px 20px;
+        }
+        .container { max-width: 1050px; margin: auto; }
+        header { text-align: center; margin-bottom: 45px; }
+        header h1 { font-size: 38px; margin-bottom: 10px; }
+        header p { color: #b9c4d5; }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 22px;
+        }
+        .card {
+            background: #1d2a3d;
+            padding: 28px;
+            border-radius: 16px;
+            border: 1px solid #35445b;
+        }
+        .card h2 { font-size: 21px; }
+        .card p { color: #bdc9d9; line-height: 1.6; }
+        .card a {
+            display: inline-block;
+            margin-top: 15px;
+            background: #3984f7;
+            color: white;
+            padding: 12px 18px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: bold;
+        }
+        .card a:hover { background: #2466cf; }
+        footer {
+            text-align: center;
+            color: #91a0b5;
+            margin-top: 45px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>CloudSync Dashboard Collection</h1>
+        <p>Explore interactive business intelligence and revenue dashboards.</p>
+    </header>
+
+    <main class="cards">
+        <section class="card">
+            <h2>01. CloudSync Executive Dashboard</h2>
+            <p>Explore business KPIs, performance charts, filters and transaction insights.</p>
+            <a href="cloudsync_dashboard.html">Open Dashboard →</a>
+        </section>
+
+        <section class="card">
+            <h2>02. Executive Revenue & Churn</h2>
+            <p>Explore executive-level revenue and customer churn insights.</p>
+            <a href="indexsir.html">Open Dashboard →</a>
+        </section>
+
+        <section class="card">
+            <h2>03. Revenue Intelligence</h2>
+            <p>Explore revenue intelligence and business performance insights.</p>
+            <a href="revenue_intelligence_dashboard.html">Open Dashboard →</a>
+        </section>
+    </main>
+
+    <footer>
+        <p>Created as an interactive dashboard collection.</p>
+    </footer>
+</div>
+</body>
+</html>

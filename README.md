@@ -1,18 +1,35 @@
-# CloudSync Executive Dashboard
+# CloudSync – Executive Dashboard Collection
 
-An interactive executive dashboard designed to present business performance and transaction insights through key performance indicators, charts, filters, and a searchable transaction ledger.
+An interactive collection of business intelligence dashboards designed to visualize business performance, revenue trends, customer churn, and transaction insights.
 
-## Features
+## 🚀 Live Dashboards
+
+### 1. CloudSync Executive Dashboard
+Interactive dashboard featuring KPIs, business performance charts, filters, and a searchable transaction ledger.
+
+[View Main Dashboard](https://shaffa7.github.io/CloudSync-Executive-Dashboard/)
+
+### 2. Executive Revenue & Churn Dashboard
+Dashboard for exploring executive-level revenue and customer churn insights.
+
+[View Executive Revenue & Churn Dashboard](https://shaffa7.github.io/CloudSync-Executive-Dashboard/indexsir.html)
+
+### 3. Revenue Intelligence Dashboard
+Dashboard presenting revenue intelligence and business insights.
+
+[View Revenue Intelligence Dashboard](https://shaffa7.github.io/CloudSync-Executive-Dashboard/revenue_intelligence_dashboard.html)
+
+## ✨ Features
 
 - Interactive KPI cards
-- Business performance charts using Chart.js
-- Filters for exploring dashboard data
-- Churn heatmap
-- Searchable and paginated transaction ledger
-- Embedded Q3 transaction data (105 records)
-- Responsive dashboard interface
+- Business performance visualizations
+- Revenue and transaction insights
+- Customer churn analysis
+- Interactive charts and filters
+- Searchable transaction records
+- Responsive dashboard interfaces
 
-## Technologies Used
+## 🛠️ Technologies Used
 
 - HTML5
 - CSS3
@@ -21,42 +38,30 @@ An interactive executive dashboard designed to present business performance and 
 - Chart.js
 - Google Fonts
 
-## How to Run Locally
-
-1. Download or clone this repository.
-2. Open the project folder.
-3. Double-click `index.html` to open it in your browser.
-4. Ensure you have an internet connection for the external libraries and fonts.
-
-## Live Demo
-
-Once GitHub Pages is enabled, your dashboard will be available at:
-
-`https://YOUR-USERNAME.github.io/CloudSync-Executive-Dashboard/`
-
-Replace `YOUR-USERNAME` with your GitHub username.
-
-## Project Structure
+## 📂 Project Structure
 
 ```text
 CloudSync-Executive-Dashboard/
 │
 ├── index.html
+├── indexsir.html
+├── revenue_intelligence_dashboard.html
 └── README.md
 ```
 
-## Deployment
+## 💻 How to Run Locally
 
-This project is hosted using **GitHub Pages**.
+1. Download or clone this repository.
+2. Open the project folder.
+3. Open any HTML file in your web browser.
+4. Ensure you have an internet connection for external libraries and fonts.
 
-To enable hosting:
+## 🌐 Deployment
 
-1. Open repository Settings.
-2. Select Pages.
-3. Choose Deploy from a branch.
-4. Select `main` and `/(root)`.
-5. Click Save.
+All dashboards are hosted using **GitHub Pages**.
 
-## Author
+Repository: [CloudSync-Executive-Dashboard](https://github.com/Shaffa7/CloudSync-Executive-Dashboard)
 
-Created as an interactive dashboard project.
+## 👩‍💻 Author
+
+Created as a collection of interactive executive dashboard projects.

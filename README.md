@@ -7,7 +7,7 @@ An interactive collection of business intelligence dashboards designed to visual
 ### 1. CloudSync Executive Dashboard
 Interactive dashboard featuring KPIs, business performance charts, filters, and a searchable transaction ledger.
 
-[View Main Dashboard](https://shaffa7.github.io/CloudSync-Executive-Dashboard/)
+[View Main Dashboard](https://shaffa7.github.io/CloudSync-Executive-Dashboard/cloudsync_dashboard.html)
 
 ### 2. Executive Revenue & Churn Dashboard
 Dashboard for exploring executive-level revenue and customer churn insights.

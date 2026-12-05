@@ -1,0 +1,2309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Executive Revenue & Churn Intelligence Dashboard</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              850: '#172033',
+              950: '#0b1120',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- SheetJS (XLSX Parser & Generator) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* Custom scrollbar & subtle utility styles */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .dark ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .dark ::-webkit-scrollbar-thumb {
+      background: #334155;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    input[type="range"] {
+      accent-color: #4f46e5;
+    }
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Toast / Notification Banner (Replaces alert()) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-md pointer-events-none"></div>
+
+  <!-- Top Executive Navigation Bar -->
+  <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-2xs transition-colors">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between py-3.5 gap-3">
+        <!-- Brand & Dataset Pill -->
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+              <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h1 class="text-lg font-bold text-slate-900 dark:text-white tracking-tight">Revenue &amp; Retention Pulse</h1>
+                <span id="activeFileBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                  <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+                  <span id="activeFileName">No File Uploaded</span>
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5" id="datasetMetaSubtitle">Upload an .xlsx or .csv file to begin local analysis</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Controls: Upload, Currency, Theme, Ask AI -->
+        <div class="flex items-center flex-wrap gap-2 no-print">
+          <!-- Upload / Re-upload Trigger -->
+          <button onclick="openUploadModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-2xs cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+            <span id="uploadBtnLabel">Upload File</span>
+          </button>
+
+          <!-- Currency Switcher (USD / INR + FX Rate) -->
+          <div class="inline-flex items-center rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5">
+            <button id="currUsdBtn" onclick="setCurrency('USD')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs transition cursor-pointer">
+              USD ($)
+            </button>
+            <button id="currInrBtn" onclick="setCurrency('INR')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">
+              INR (₹)
+            </button>
+            <div class="hidden sm:flex items-center pl-2 pr-1.5 gap-1 border-l border-slate-200 dark:border-slate-700 ml-1" title="Exchange rate (INR per 1 USD) or set 1 for 1:1 display">
+              <span class="text-[10px] font-semibold text-slate-400 uppercase">FX</span>
+              <input id="fxRateInput" type="number" min="0.01" step="0.5" value="84" onchange="updateFxRate()" class="w-14 bg-transparent text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none text-right" />
+            </div>
+          </div>
+
+          <!-- Theme Toggle -->
+          <button onclick="toggleTheme()" title="Toggle Light / Dark Theme" class="p-2 rounded-xl bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer">
+            <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
+          </button>
+
+          <!-- Print / PDF -->
+          <button onclick="window.print()" title="Print or Save as PDF" class="p-2 rounded-xl bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+          </button>
+
+          <!-- Ask AI Trigger -->
+          <button id="navAskAiBtn" onclick="toggleAiDrawer(true)" disabled class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm cursor-pointer">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>Ask AI</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Page Navigation Tabs (Enabled once dataset is loaded) -->
+      <div id="pageNavTabs" class="flex items-center gap-6 -mb-px overflow-x-auto no-print opacity-50 pointer-events-none">
+        <button id="tabOverview" onclick="switchPage('overview')" class="flex items-center gap-2 py-3 px-1 border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 font-semibold text-sm whitespace-nowrap transition cursor-pointer">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>Overview</span>
+        </button>
+        <button id="tabPredictive" onclick="switchPage('predictive')" class="flex items-center gap-2 py-3 px-1 border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 font-medium text-sm whitespace-nowrap transition cursor-pointer">
+          <i data-lucide="trending-up" class="w-4 h-4"></i>
+          <span>Predictive Analytics</span>
+          <span class="px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">Forecast</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ===================================================================== -->
+    <!-- EMPTY STATE: NO FILE UPLOADED YET                                     -->
+    <!-- ===================================================================== -->
+    <section id="emptyUploadScreen" class="max-w-3xl mx-auto my-6 sm:my-10">
+      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-10 shadow-sm space-y-6">
+        <div class="text-center space-y-2">
+          <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto border border-indigo-200/70 dark:border-indigo-800/50">
+            <i data-lucide="database" class="w-7 h-7"></i>
+          </div>
+          <h2 class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Upload Subscription Data to Launch Analytics</h2>
+          <p class="text-sm text-slate-600 dark:text-slate-400 max-w-xl mx-auto">
+            No production records are baked into this dashboard. Upload an <strong class="text-slate-800 dark:text-slate-200">.xlsx</strong> (reads the <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-xs">Data</code> sheet if present, or first sheet) or <strong class="text-slate-800 dark:text-slate-200">.csv</strong> file—parsed 100% locally in your browser.
+          </p>
+        </div>
+
+        <!-- Primary Dropzone -->
+        <div id="landingDropZone" onclick="document.getElementById('landingFileInput').click()" class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 bg-slate-50/70 dark:bg-slate-800/40 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20 rounded-2xl p-8 text-center transition cursor-pointer">
+          <input id="landingFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelect(event)" />
+          <div class="w-12 h-12 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xs flex items-center justify-center mx-auto mb-3 text-indigo-600 dark:text-indigo-400">
+            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+          </div>
+          <p class="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-200">Click to select a file or drag &amp; drop here</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Accepts .xlsx, .xls, and .csv files</p>
+        </div>
+
+        <div id="landingErrorBox" class="hidden rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-3.5 text-xs sm:text-sm text-rose-700 dark:text-rose-300 font-medium"></div>
+
+        <!-- Required 6-Column Schema Explanation -->
+        <div class="bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Required 6-Column Schema</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Strict column header validation</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono text-xs">
+            <div class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">Transaction_ID</div>
+            <div class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">Date <span class="text-[10px] text-slate-400">(YYYY-MM-DD)</span></div>
+            <div class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">Region</div>
+            <div class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">Product_Tier</div>
+            <div class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">Monthly_Revenue</div>
+            <div class="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">Subscription_Status</div>
+          </div>
+        </div>
+
+        <!-- Sample CSV Download + Optional Test Helper -->
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+          <button onclick="downloadSampleCsvTemplate()" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer">
+            <i data-lucide="file-down" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+            <span>Download Sample CSV Template</span>
+          </button>
+
+          <button onclick="loadSampleTestDataset()" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition cursor-pointer">
+            <i data-lucide="flask-conical" class="w-4 h-4"></i>
+            <span>Load Q3 Sample (Test Helper)</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- PAGE 1: OVERVIEW                                                      -->
+    <!-- ===================================================================== -->
+    <section id="pageOverview" class="hidden space-y-6">
+
+      <!-- Interactive Dropdown Filter Bar -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs no-print transition-colors">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1">
+            <!-- Region Dropdown -->
+            <div>
+              <label for="filterRegion" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Region</label>
+              <div class="relative">
+                <select id="filterRegion" onchange="applyFilters()" class="w-full appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 pr-9 text-sm font-medium text-slate-800 dark:text-slate-100 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition cursor-pointer">
+                  <option value="ALL">All Regions</option>
+                </select>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none"></i>
+              </div>
+            </div>
+
+            <!-- Product Tier Dropdown -->
+            <div>
+              <label for="filterTier" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Product Tier</label>
+              <div class="relative">
+                <select id="filterTier" onchange="applyFilters()" class="w-full appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 pr-9 text-sm font-medium text-slate-800 dark:text-slate-100 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition cursor-pointer">
+                  <option value="ALL">All Tiers</option>
+                </select>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none"></i>
+              </div>
+            </div>
+
+            <!-- Subscription Status Dropdown -->
+            <div>
+              <label for="filterStatus" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Subscription Status</label>
+              <div class="relative">
+                <select id="filterStatus" onchange="applyFilters()" class="w-full appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 pr-9 text-sm font-medium text-slate-800 dark:text-slate-100 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition cursor-pointer">
+                  <option value="ALL">All Statuses</option>
+                </select>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none"></i>
+              </div>
+            </div>
+
+            <!-- Month Dropdown (YYYY-MM) -->
+            <div>
+              <label for="filterMonth" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-1.5">Month (YYYY-MM)</label>
+              <div class="relative">
+                <select id="filterMonth" onchange="applyFilters()" class="w-full appearance-none rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800 px-3.5 py-2.5 pr-9 text-sm font-medium text-slate-800 dark:text-slate-100 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition cursor-pointer">
+                  <option value="ALL">All Months</option>
+                </select>
+                <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none"></i>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="resetFilters()" class="w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              <span>Reset Filters</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic High-Level Executive Summary & Anomaly Alerts Banner -->
+      <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-5 sm:p-6 shadow-md border border-indigo-900/50 space-y-3">
+        <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          <div class="space-y-2.5 max-w-4xl">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-semibold uppercase tracking-wider">
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                Executive Summary
+              </span>
+              <span id="activeFilterSummaryPill" class="text-xs text-slate-300 bg-white/5 px-2.5 py-1 rounded-lg border border-white/10">
+                Scope: Full Dataset
+              </span>
+            </div>
+            <p id="executiveSummaryText" class="text-sm sm:text-base text-slate-100 leading-relaxed">
+              Calculating executive insights...
+            </p>
+            <!-- Automated Anomaly & Concentration Alert Pills -->
+            <div id="anomalyAlertsList" class="flex flex-wrap gap-2 pt-1"></div>
+          </div>
+          <div class="shrink-0 flex items-center gap-2 no-print">
+            <button onclick="askAiFromSummary()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs font-semibold transition cursor-pointer">
+              <i data-lucide="bot" class="w-4 h-4 text-indigo-300"></i>
+              <span>Ask AI About Selection</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5 Dynamic KPI Cards (Gross, Active Net, Churned, Transactions, Churn Rates) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <!-- KPI 1: Total Gross Revenue -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition-colors">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Gross Revenue</span>
+            <div class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+              <i data-lucide="wallet" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-3">
+            <div id="kpiGrossRevenue" class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">$0</div>
+            <p id="kpiGrossSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Combined active &amp; cancelled</p>
+          </div>
+        </div>
+
+        <!-- KPI 2: Active Net Revenue -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition-colors">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Active Net Revenue</span>
+            <div class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-3">
+            <div id="kpiActiveNetRevenue" class="text-2xl font-bold text-emerald-700 dark:text-emerald-400 tracking-tight">$0</div>
+            <p id="kpiActiveNetSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">0% net retention of gross</p>
+          </div>
+        </div>
+
+        <!-- KPI 3: Churned Revenue -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition-colors">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">Churned Revenue</span>
+            <div class="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <i data-lucide="trending-down" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-3">
+            <div id="kpiChurnedRevenue" class="text-2xl font-bold text-rose-700 dark:text-rose-400 tracking-tight">$0</div>
+            <p id="kpiChurnedSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Cancelled subscription MRR</p>
+          </div>
+        </div>
+
+        <!-- KPI 4: Total Transactions -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition-colors">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Transactions</span>
+            <div class="w-8 h-8 rounded-xl bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+              <i data-lucide="layers" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="mt-3">
+            <div id="kpiTransactions" class="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">0</div>
+            <p id="kpiTransactionsSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">0 Active • 0 Cancelled</p>
+          </div>
+        </div>
+
+        <!-- KPI 5: Churn Rate % (Transaction Churn % & Revenue Churn %) -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-2xs flex flex-col justify-between transition-colors">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Churn Rate %</span>
+            <span id="kpiChurnBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">—</span>
+          </div>
+          <div class="mt-2.5 space-y-1">
+            <div class="flex items-baseline justify-between">
+              <span class="text-xs text-slate-500 dark:text-slate-400">Txn Churn:</span>
+              <span id="kpiTxnChurnRate" class="text-lg font-bold text-slate-900 dark:text-white">0.0%</span>
+            </div>
+            <div class="flex items-baseline justify-between">
+              <span class="text-xs text-slate-500 dark:text-slate-400">Rev Churn:</span>
+              <span id="kpiRevChurnRate" class="text-lg font-bold text-rose-600 dark:text-rose-400">0.0%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts Grid (2x2: Monthly Trend, Regional Performance, Tier Performance, Status Breakdown) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Chart 1: Monthly Trend (Active Net vs Churned Revenue) -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs flex flex-col transition-colors">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Monthly Trend: Active Net vs. Churned Revenue</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Active retained MRR vs. cancelled revenue across YYYY-MM periods</p>
+            </div>
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">Monthly</span>
+          </div>
+          <div class="relative flex-1 min-h-[270px] w-full">
+            <canvas id="chartMonthlyTrend"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Subscription Status Breakdown (Active vs Cancelled) -->
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs flex flex-col transition-colors">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Subscription Status Breakdown</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Active Net Revenue vs. Churned Revenue &amp; volume</p>
+            </div>
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">Status Split</span>
+          </div>
+          <div class="relative flex-1 min-h-[270px] w-full flex items-center justify-center">
+            <canvas id="chartStatusBreakdown"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 3: Regional Performance (Active Net vs Churned Revenue) -->
+        <div class="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs flex flex-col transition-colors">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Regional Performance: Active Net vs. Churned</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Click any region bar to toggle Region filter</p>
+            </div>
+            <span class="text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-lg">By Region</span>
+          </div>
+          <div class="relative flex-1 min-h-[270px] w-full">
+            <canvas id="chartRegionPerf"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 4: Product Tier Performance (Active Net vs Churned + Txn Count) -->
+        <div class="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs flex flex-col transition-colors">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Product Tier Performance</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Active Net Revenue, Churned Revenue &amp; transaction count by tier</p>
+            </div>
+            <span class="text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-lg">By Tier</span>
+          </div>
+          <div class="relative flex-1 min-h-[270px] w-full">
+            <canvas id="chartTierPerf"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Drill-Down Transaction Ledger -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden transition-colors">
+        <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Transaction Ledger</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400" id="ledgerSubtitle">Showing 0 matching records</p>
+          </div>
+
+          <div class="flex items-center flex-wrap gap-2 no-print">
+            <!-- Search Input -->
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+              <input id="ledgerSearch" type="text" oninput="handleLedgerSearch()" placeholder="Search ID, date, region, tier..." class="pl-9 pr-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-xs sm:text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 w-52 sm:w-64" />
+            </div>
+
+            <!-- Export Filtered CSV -->
+            <button onclick="exportFilteredCsv()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 dark:bg-indigo-600 text-white hover:bg-slate-800 dark:hover:bg-indigo-700 transition cursor-pointer">
+              <i data-lucide="file-down" class="w-4 h-4"></i>
+              <span>Export Filtered CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+                <th onclick="sortLedger('Transaction_ID')" class="py-3 px-4 cursor-pointer hover:text-indigo-600 select-none">Transaction ID ↕</th>
+                <th onclick="sortLedger('Date')" class="py-3 px-4 cursor-pointer hover:text-indigo-600 select-none">Date ↕</th>
+                <th onclick="sortLedger('Region')" class="py-3 px-4 cursor-pointer hover:text-indigo-600 select-none">Region ↕</th>
+                <th onclick="sortLedger('Product_Tier')" class="py-3 px-4 cursor-pointer hover:text-indigo-600 select-none">Product Tier ↕</th>
+                <th onclick="sortLedger('Monthly_Revenue')" class="py-3 px-4 cursor-pointer hover:text-indigo-600 select-none text-right">Monthly Revenue ↕</th>
+                <th onclick="sortLedger('Subscription_Status')" class="py-3 px-4 cursor-pointer hover:text-indigo-600 select-none">Status ↕</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination Controls -->
+        <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 no-print">
+          <span id="paginationInfo">Page 1 of 1</span>
+          <div class="flex items-center gap-2">
+            <button id="prevPageBtn" onclick="changePage(-1)" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">Previous</button>
+            <button id="nextPageBtn" onclick="changePage(1)" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">Next</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- PAGE 2: PREDICTIVE ANALYTICS                                          -->
+    <!-- ===================================================================== -->
+    <section id="pagePredictive" class="hidden space-y-6">
+
+      <!-- Predictive Header Banner -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">3-Period Multi-Month Forecast</span>
+            <span id="forecastHorizonLabel" class="text-xs font-medium text-slate-500 dark:text-slate-400">Next 3 Periods</span>
+          </div>
+          <h2 class="text-xl font-bold text-slate-900 dark:text-white mt-1.5">Predictive Revenue &amp; Churn Simulator</h2>
+          <p class="text-sm text-slate-600 dark:text-slate-400 mt-0.5">Linear regression &amp; run-rate projection across the next 3 periods. At 0%, 0%, 0%, results reflect the unadjusted baseline trend.</p>
+        </div>
+        <button onclick="resetSimulators()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition shrink-0 cursor-pointer">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          <span>Reset Levers (0% / 0% / 0%)</span>
+        </button>
+      </div>
+
+      <!-- Interactive What-If Sliders Panel -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xs transition-colors">
+        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">
+          <i data-lucide="sliders" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+          <span>Interactive What-If Sliders</span>
+        </h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <!-- Slider 1: Churn Recovery % (0% to 100%) -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200/80 dark:border-slate-700/80">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="simChurnRecovery" class="text-sm font-semibold text-slate-800 dark:text-slate-200">Churn Recovery %</label>
+              <span id="simChurnRecoveryVal" class="text-sm font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/70 px-2.5 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800">0%</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Recovers a share of projected churned revenue back into Active Net Revenue</p>
+            <input id="simChurnRecovery" type="range" min="0" max="100" step="5" value="0" oninput="updatePredictiveEngine()" class="w-full cursor-pointer" />
+            <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+              <span>0%</span>
+              <span>50%</span>
+              <span>100%</span>
+            </div>
+          </div>
+
+          <!-- Slider 2: Tier / Acquisition Growth % (-30% to +100%) -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200/80 dark:border-slate-700/80">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="simAcquisitionGrowth" class="text-sm font-semibold text-slate-800 dark:text-slate-200">Tier / Acquisition Growth %</label>
+              <span id="simAcquisitionGrowthVal" class="text-sm font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/70 px-2.5 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800">0%</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Compounding growth rate applied across active/new subscription revenue</p>
+            <input id="simAcquisitionGrowth" type="range" min="-30" max="100" step="5" value="0" oninput="updatePredictiveEngine()" class="w-full cursor-pointer" />
+            <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+              <span>-30%</span>
+              <span>0%</span>
+              <span>+100%</span>
+            </div>
+          </div>
+
+          <!-- Slider 3: Price / Tier Expansion % (-20% to +50%) -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200/80 dark:border-slate-700/80">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="simPriceExpansion" class="text-sm font-semibold text-slate-800 dark:text-slate-200">Price / Tier Expansion %</label>
+              <span id="simPriceExpansionVal" class="text-sm font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/70 px-2.5 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800">0%</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Pricing or tier expansion lift across active subscription tiers</p>
+            <input id="simPriceExpansion" type="range" min="-20" max="50" step="5" value="0" oninput="updatePredictiveEngine()" class="w-full cursor-pointer" />
+            <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+              <span>-20%</span>
+              <span>0%</span>
+              <span>+50%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Forecast KPI Comparison Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs transition-colors">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Baseline 3-Period Active Net</span>
+          <div id="predBaselineTotal" class="text-2xl sm:text-3xl font-bold text-slate-800 dark:text-white mt-2">$0</div>
+          <p id="predBaselineSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Unadjusted historical trend</p>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border-2 border-indigo-500/40 p-5 shadow-2xs transition-colors">
+          <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Simulated 3-Period Active Net</span>
+          <div id="predSimulatedTotal" class="text-2xl sm:text-3xl font-bold text-indigo-700 dark:text-indigo-400 mt-2">$0</div>
+          <p id="predSimulatedSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">With active what-if levers</p>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs transition-colors">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Delta vs. Baseline</span>
+          <div id="predNetGain" class="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-emerald-400 mt-2">$0</div>
+          <p id="predNetGainPct" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">0.0% variance</p>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs transition-colors">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Projected 3-Period Churned Rev</span>
+          <div id="predProjectedChurnRev" class="text-2xl sm:text-3xl font-bold text-rose-600 dark:text-rose-400 mt-2">$0</div>
+          <p id="predProjectedChurnRate" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">0.0% projected rev churn</p>
+        </div>
+      </div>
+
+      <!-- Forecast Trajectory Chart + Period & Tier Breakdown -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs flex flex-col transition-colors">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 dark:text-white">Historical vs. 3-Period Forecast (Active Net &amp; Churned)</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Baseline trend, simulated Active Net Revenue, and projected Churned Revenue</p>
+            </div>
+          </div>
+          <div class="relative flex-1 min-h-[290px] w-full">
+            <canvas id="chartForecastLine"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xs flex flex-col justify-between transition-colors">
+          <div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Tier Projection Breakdown (Next 3 Periods)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Baseline vs. Simulated Active Net Revenue &amp; projected churn by tier</p>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">
+                    <th class="py-2.5 px-2">Tier</th>
+                    <th class="py-2.5 px-2 text-right">Baseline</th>
+                    <th class="py-2.5 px-2 text-right">Simulated</th>
+                    <th class="py-2.5 px-2 text-right">Delta</th>
+                  </tr>
+                </thead>
+                <tbody id="tierForecastTableBody" class="divide-y divide-slate-100 dark:divide-slate-800">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="periodForecastSummary" class="mt-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+            <!-- Populated with period-by-period numbers -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- UPLOAD MODAL (.xlsx / .xls / .csv)                                      -->
+  <!-- ======================================================================= -->
+  <div id="uploadModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+            <i data-lucide="file-up" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Upload Dataset (.xlsx, .xls, .csv)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Parsed locally in browser • Uses "Data" sheet if present</p>
+          </div>
+        </div>
+        <button onclick="closeUploadModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Drag and Drop Zone -->
+      <div id="dropZone" onclick="document.getElementById('fileInput').click()" class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 bg-slate-50/70 dark:bg-slate-800/40 hover:bg-indigo-50/30 rounded-2xl p-7 text-center transition cursor-pointer">
+        <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelect(event)" />
+        <div class="w-12 h-12 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xs flex items-center justify-center mx-auto mb-3 text-indigo-600 dark:text-indigo-400">
+          <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+        </div>
+        <p class="text-sm font-semibold text-slate-800 dark:text-slate-200">Click to browse or drag &amp; drop your file here</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Required headers: Transaction_ID, Date, Region, Product_Tier, Monthly_Revenue, Subscription_Status</p>
+      </div>
+
+      <div id="uploadErrorBox" class="hidden rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-3 text-xs text-rose-700 dark:text-rose-300 font-medium"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="flex items-center gap-3">
+          <button onclick="downloadSampleCsvTemplate()" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+            Sample CSV Template
+          </button>
+          <button onclick="loadSampleTestDataset()" class="text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-indigo-600 cursor-pointer">
+            Load Q3 Sample
+          </button>
+        </div>
+        <button onclick="closeUploadModal()" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- ASK AI SLIDE-OVER DRAWER                                                -->
+  <!-- ======================================================================= -->
+  <div id="aiDrawerBackdrop" onclick="toggleAiDrawer(false)" class="fixed inset-0 z-40 hidden bg-slate-900/40 backdrop-blur-2xs transition-opacity"></div>
+
+  <aside id="aiDrawer" class="fixed top-0 right-0 z-50 h-full w-full sm:w-[440px] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+    <!-- Drawer Header -->
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-900 text-white">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-500 flex items-center justify-center">
+          <i data-lucide="sparkles" class="w-4 h-4 text-white"></i>
+        </div>
+        <div>
+          <h3 class="text-sm font-bold">Ask AI Data Analyst</h3>
+          <p id="aiScopeSubtitle" class="text-[11px] text-indigo-200">Queries active filtered dataset locally</p>
+        </div>
+      </div>
+      <button onclick="toggleAiDrawer(false)" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Scope Toggle + Optional Gemini API Key Collapsible -->
+    <div class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 px-5 py-2.5 space-y-2">
+      <div class="flex items-center justify-between text-xs">
+        <span class="font-medium text-slate-600 dark:text-slate-300">Query Scope:</span>
+        <div class="inline-flex rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-0.5">
+          <button id="scopeFilteredBtn" onclick="setAiScope('filtered')" class="px-2 py-0.5 rounded-md font-semibold bg-indigo-600 text-white cursor-pointer">Filtered View</button>
+          <button id="scopeAllBtn" onclick="setAiScope('all')" class="px-2 py-0.5 rounded-md font-medium text-slate-600 dark:text-slate-300 cursor-pointer">All Uploaded</button>
+        </div>
+      </div>
+
+      <button onclick="toggleApiKeySection()" class="w-full flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 cursor-pointer pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+        <span class="flex items-center gap-1.5">
+          <i data-lucide="key-round" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+          <span id="aiModeStatusLabel">Engine: Zero-Key Local Engine (Default)</span>
+        </span>
+        <i data-lucide="chevron-down" class="w-4 h-4"></i>
+      </button>
+      <div id="apiKeySection" class="hidden mt-2 space-y-2 pb-1">
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">Optional: Enter a Gemini API key (<code class="text-indigo-600 dark:text-indigo-400">gemini-2.5-flash</code>) for narrative answers grounded in computed metrics. Held in memory only; falls back automatically if blank or failing.</p>
+        <div class="flex gap-2">
+          <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy... (session only)" oninput="updateAiModeLabel()" class="flex-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none" />
+          <button onclick="clearGeminiKey()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 cursor-pointer">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat Messages Container -->
+    <div id="aiChatMessages" class="flex-1 overflow-y-auto p-5 space-y-4 bg-slate-50/50 dark:bg-slate-950/40">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 shadow-2xs text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+        <div class="font-semibold text-indigo-600 dark:text-indigo-400 text-xs mb-1 flex items-center gap-1">
+          <i data-lucide="bot" class="w-3.5 h-3.5"></i> Local Data Analyst Ready
+        </div>
+        Ask about Active Net Revenue vs. Churned Revenue, transaction vs. revenue churn rates, top/bottom regions or tiers, monthly trends, or concentration anomalies.
+      </div>
+    </div>
+
+    <!-- Suggested Prompt Chips -->
+    <div class="px-4 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto">
+      <button onclick="sendSuggestedPrompt('Give me an executive summary and anomaly check')" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 border border-indigo-200/70 dark:border-indigo-800 transition cursor-pointer">Summary &amp; Anomalies</button>
+      <button onclick="sendSuggestedPrompt('Compare active net revenue vs churned revenue by region')" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-200/70 dark:border-rose-800 transition cursor-pointer">Region Active vs Churned</button>
+      <button onclick="sendSuggestedPrompt('Compare product tiers and top/bottom performance')" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition cursor-pointer">Tier Performance</button>
+      <button onclick="sendSuggestedPrompt('Show monthly trend and churn rate')" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition cursor-pointer">Monthly Trend &amp; Churn</button>
+    </div>
+
+    <!-- Chat Input Form -->
+    <form onsubmit="handleAiSubmit(event)" class="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
+      <input id="aiQuestionInput" type="text" placeholder="Ask a question about your uploaded data..." class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+      <button type="submit" id="aiSendBtn" class="p-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition shrink-0 cursor-pointer">
+        <i data-lucide="send" class="w-4 h-4"></i>
+      </button>
+    </form>
+  </aside>
+
+  <!-- ======================================================================= -->
+  <!-- JAVASCRIPT APPLICATION LOGIC                                            -->
+  <!-- ======================================================================= -->
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. SAMPLE CSV TEMPLATE ROWS (FOR DOWNLOAD / OPTIONAL TEST HELPER ONLY)
+    // -------------------------------------------------------------------------
+    const SAMPLE_TEST_ROWS = [
+      {"Transaction_ID": "TXN-1001", "Date": "2026-07-01", "Region": "East", "Product_Tier": "Basic", "Monthly_Revenue": 50, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1002", "Date": "2026-07-02", "Region": "North", "Product_Tier": "Pro", "Monthly_Revenue": 150, "Subscription_Status": "Cancelled"},
+      {"Transaction_ID": "TXN-1003", "Date": "2026-07-03", "Region": "South", "Product_Tier": "Enterprise", "Monthly_Revenue": 500, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1004", "Date": "2026-07-04", "Region": "West", "Product_Tier": "Basic", "Monthly_Revenue": 50, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1005", "Date": "2026-07-05", "Region": "North", "Product_Tier": "Pro", "Monthly_Revenue": 150, "Subscription_Status": "Cancelled"},
+      {"Transaction_ID": "TXN-1006", "Date": "2026-07-06", "Region": "East", "Product_Tier": "Pro", "Monthly_Revenue": 150, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1007", "Date": "2026-07-07", "Region": "West", "Product_Tier": "Enterprise", "Monthly_Revenue": 500, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1008", "Date": "2026-07-08", "Region": "South", "Product_Tier": "Basic", "Monthly_Revenue": 50, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1009", "Date": "2026-08-02", "Region": "East", "Product_Tier": "Basic", "Monthly_Revenue": 50, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1010", "Date": "2026-08-03", "Region": "North", "Product_Tier": "Pro", "Monthly_Revenue": 150, "Subscription_Status": "Cancelled"},
+      {"Transaction_ID": "TXN-1011", "Date": "2026-08-04", "Region": "South", "Product_Tier": "Enterprise", "Monthly_Revenue": 500, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1012", "Date": "2026-08-05", "Region": "West", "Product_Tier": "Basic", "Monthly_Revenue": 50, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1013", "Date": "2026-09-01", "Region": "West", "Product_Tier": "Enterprise", "Monthly_Revenue": 500, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1014", "Date": "2026-09-02", "Region": "South", "Product_Tier": "Basic", "Monthly_Revenue": 50, "Subscription_Status": "Active"},
+      {"Transaction_ID": "TXN-1015", "Date": "2026-09-04", "Region": "North", "Product_Tier": "Pro", "Monthly_Revenue": 150, "Subscription_Status": "Cancelled"},
+      {"Transaction_ID": "TXN-1016", "Date": "2026-09-05", "Region": "South", "Product_Tier": "Enterprise", "Monthly_Revenue": 500, "Subscription_Status": "Active"}
+    ];
+
+    // -------------------------------------------------------------------------
+    // 2. GLOBAL APPLICATION STATE (EMPTY BY DEFAULT — ZERO BAKED-IN DATA)
+    // -------------------------------------------------------------------------
+    let rawDataset = [];
+    let filteredDataset = [];
+    let ledgerSearchedDataset = [];
+    let hasUploadedData = false;
+    let activeFileName = "";
+    let aiQueryScope = 'filtered'; // 'filtered' | 'all'
+
+    // Currency & Theme state
+    let currentCurrency = 'USD'; // 'USD' | 'INR'
+    let fxRate = 84; // INR per 1 USD (configurable)
+    let isDarkTheme = false;
+
+    // Ledger sorting & pagination
+    let sortField = 'Date';
+    let sortDirection = 'asc';
+    let currentPage = 1;
+    const pageSize = 10;
+
+    // Chart.js instances
+    let chartMonthly = null;
+    let chartStatus = null;
+    let chartRegion = null;
+    let chartTier = null;
+    let chartForecast = null;
+
+    // Strict required 6-column schema
+    const REQUIRED_COLUMNS = [
+      'Transaction_ID',
+      'Date',
+      'Region',
+      'Product_Tier',
+      'Monthly_Revenue',
+      'Subscription_Status'
+    ];
+
+    // -------------------------------------------------------------------------
+    // 3. CURRENCY & THEME CONTROLS
+    // -------------------------------------------------------------------------
+    function setCurrency(curr) {
+      currentCurrency = curr;
+      const usdBtn = document.getElementById('currUsdBtn');
+      const inrBtn = document.getElementById('currInrBtn');
+
+      if (curr === 'USD') {
+        usdBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs transition cursor-pointer';
+        inrBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+      } else {
+        inrBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs transition cursor-pointer';
+        usdBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+      }
+
+      if (hasUploadedData) {
+        refreshAllVisualsForCurrencyOrTheme();
+      }
+    }
+
+    function updateFxRate() {
+      const val = parseFloat(document.getElementById('fxRateInput').value);
+      if (!isNaN(val) && val > 0) {
+        fxRate = val;
+        if (hasUploadedData && currentCurrency === 'INR') {
+          refreshAllVisualsForCurrencyOrTheme();
+        }
+      } else {
+        document.getElementById('fxRateInput').value = fxRate;
+      }
+    }
+
+    function formatMoney(baseAmount) {
+      const num = Number(baseAmount) || 0;
+      if (currentCurrency === 'INR') {
+        const converted = num * fxRate;
+        return '₹' + Math.round(converted).toLocaleString('en-IN');
+      }
+      return '$' + Math.round(num).toLocaleString('en-US');
+    }
+
+    function formatSignedMoney(baseAmount) {
+      const num = Number(baseAmount) || 0;
+      const prefix = num >= 0 ? '+' : '-';
+      return prefix + formatMoney(Math.abs(num));
+    }
+
+    function toggleTheme() {
+      isDarkTheme = !isDarkTheme;
+      document.documentElement.classList.toggle('dark', isDarkTheme);
+      const icon = document.getElementById('themeIcon');
+      icon.setAttribute('data-lucide', isDarkTheme ? 'sun' : 'moon');
+      lucide.createIcons();
+
+      if (hasUploadedData) {
+        refreshAllVisualsForCurrencyOrTheme();
+      }
+    }
+
+    function refreshAllVisualsForCurrencyOrTheme() {
+      updateKPIsAndSummary();
+      renderAllOverviewCharts();
+      renderLedgerTable();
+      updatePredictiveEngine();
+    }
+
+    function getChartThemeColors() {
+      return {
+        text: isDarkTheme ? '#cbd5e1' : '#475569',
+        grid: isDarkTheme ? '#1e293b' : '#f1f5f9',
+        border: isDarkTheme ? '#0f172a' : '#ffffff',
+        linePrimary: isDarkTheme ? '#f8fafc' : '#0f172a'
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. DATA NORMALIZATION & WORKSPACE ACTIVATION
+    // -------------------------------------------------------------------------
+    function normalizeDateString(val) {
+      if (val === null || val === undefined || val === '') return '';
+      if (typeof val === 'number') {
+        const utcDays = Math.floor(val - 25569);
+        const dateInfo = new Date(utcDays * 86400 * 1000);
+        if (!isNaN(dateInfo.getTime())) {
+          return dateInfo.toISOString().split('T')[0];
+        }
+      }
+      const str = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+        return str.slice(0, 10);
+      }
+      const parsed = new Date(str);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toISOString().split('T')[0];
+      }
+      return '';
+    }
+
+    function isCancelledStatus(status) {
+      return String(status || '').trim().toLowerCase().includes('cancel');
+    }
+
+    function normalizeAndValidateRows(rows) {
+      if (!Array.isArray(rows) || rows.length === 0) {
+        throw new Error('No data rows found in the selected sheet/file.');
+      }
+
+      const presentCols = Object.keys(rows[0]).map(c => String(c).trim());
+      const missingCols = REQUIRED_COLUMNS.filter(req => !presentCols.includes(req));
+      if (missingCols.length > 0) {
+        throw new Error(`Schema mismatch: Missing required column(s): ${missingCols.join(', ')}.`);
+      }
+
+      const normalized = [];
+      const invalidRowNumbers = [];
+
+      rows.forEach((row, idx) => {
+        const txnId = String(row.Transaction_ID ?? '').trim();
+        const cleanDate = normalizeDateString(row.Date);
+        const region = String(row.Region ?? '').trim();
+        const tier = String(row.Product_Tier ?? '').trim();
+        const status = String(row.Subscription_Status ?? '').trim();
+        const rawRev = String(row.Monthly_Revenue ?? '').replace(/[^0-9.-]+/g, '').trim();
+        const rev = rawRev === '' ? NaN : Number(rawRev);
+
+        const isRowEmpty = !txnId && !cleanDate && !region && !tier && !status && isNaN(rev);
+        if (isRowEmpty) return;
+
+        if (!cleanDate || !region || !tier || !status || isNaN(rev) || !isFinite(rev)) {
+          invalidRowNumbers.push(idx + 2); // +2 for 1-based index + header row
+          return;
+        }
+
+        normalized.push({
+          Transaction_ID: txnId || `ROW-${idx + 1}`,
+          Date: cleanDate,
+          Month: cleanDate.slice(0, 7),
+          Region: region,
+          Product_Tier: tier,
+          Monthly_Revenue: rev,
+          Subscription_Status: status
+        });
+      });
+
+      if (normalized.length === 0) {
+        throw new Error('All rows were invalid or missing required values (Date, Region, Product_Tier, Monthly_Revenue, Subscription_Status).');
+      }
+
+      return { normalized, invalidRowNumbers };
+    }
+
+    function loadDataset(rows, fileName, sheetUsed) {
+      const { normalized, invalidRowNumbers } = normalizeAndValidateRows(rows);
+
+      rawDataset = normalized;
+      hasUploadedData = true;
+      activeFileName = fileName;
+
+      // Unlock UI controls
+      document.getElementById('emptyUploadScreen').classList.add('hidden');
+      document.getElementById('pageOverview').classList.remove('hidden');
+      document.getElementById('pageNavTabs').classList.remove('opacity-50', 'pointer-events-none');
+      document.getElementById('navAskAiBtn').disabled = false;
+      document.getElementById('uploadBtnLabel').textContent = 'Re-upload';
+
+      document.getElementById('activeFileName').textContent = fileName;
+      const grossRev = rawDataset.reduce((s, r) => s + r.Monthly_Revenue, 0);
+      document.getElementById('datasetMetaSubtitle').textContent =
+        `${rawDataset.length.toLocaleString()} valid rows • Sheet: "${sheetUsed}" • Gross ${formatMoney(grossRev)}`;
+
+      populateFilterDropdowns();
+      applyFilters();
+      switchPage('overview');
+      updatePredictiveEngine();
+
+      if (invalidRowNumbers.length > 0) {
+        showToast(`Loaded ${normalized.length} rows; skipped ${invalidRowNumbers.length} invalid row(s) (rows ${invalidRowNumbers.slice(0, 5).join(', ')}).`, 'error');
+      } else {
+        showToast(`Loaded "${fileName}" (${normalized.length} rows) locally.`, 'success');
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. INTERACTIVE DROPDOWN FILTERS + RESET
+    // -------------------------------------------------------------------------
+    function populateFilterDropdowns() {
+      const regions = [...new Set(rawDataset.map(r => r.Region))].sort();
+      const tiers = [...new Set(rawDataset.map(r => r.Product_Tier))].sort();
+      const statuses = [...new Set(rawDataset.map(r => r.Subscription_Status))].sort();
+      const months = [...new Set(rawDataset.map(r => r.Month))].sort();
+
+      fillSelect('filterRegion', regions, 'All Regions');
+      fillSelect('filterTier', tiers, 'All Tiers');
+      fillSelect('filterStatus', statuses, 'All Statuses');
+      fillSelect('filterMonth', months, 'All Months');
+    }
+
+    function fillSelect(selectId, items, defaultLabel) {
+      const select = document.getElementById(selectId);
+      select.innerHTML = `<option value="ALL">${defaultLabel}</option>`;
+      items.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item;
+        opt.textContent = item;
+        select.appendChild(opt);
+      });
+    }
+
+    function applyFilters() {
+      if (!hasUploadedData) return;
+
+      const reg = document.getElementById('filterRegion').value;
+      const tier = document.getElementById('filterTier').value;
+      const status = document.getElementById('filterStatus').value;
+      const month = document.getElementById('filterMonth').value;
+
+      filteredDataset = rawDataset.filter(row => {
+        if (reg !== 'ALL' && row.Region !== reg) return false;
+        if (tier !== 'ALL' && row.Product_Tier !== tier) return false;
+        if (status !== 'ALL' && row.Subscription_Status !== status) return false;
+        if (month !== 'ALL' && row.Month !== month) return false;
+        return true;
+      });
+
+      const activeParts = [];
+      if (reg !== 'ALL') activeParts.push(`Region: ${reg}`);
+      if (tier !== 'ALL') activeParts.push(`Tier: ${tier}`);
+      if (status !== 'ALL') activeParts.push(`Status: ${status}`);
+      if (month !== 'ALL') activeParts.push(`Month: ${month}`);
+      document.getElementById('activeFilterSummaryPill').textContent =
+        activeParts.length > 0 ? `Filtered: ${activeParts.join(' • ')}` : 'Scope: Full Dataset';
+
+      currentPage = 1;
+      updateKPIsAndSummary();
+      renderAllOverviewCharts();
+      handleLedgerSearch();
+    }
+
+    function resetFilters() {
+      document.getElementById('filterRegion').value = 'ALL';
+      document.getElementById('filterTier').value = 'ALL';
+      document.getElementById('filterStatus').value = 'ALL';
+      document.getElementById('filterMonth').value = 'ALL';
+      document.getElementById('ledgerSearch').value = '';
+      applyFilters();
+      showToast('All filters reset.', 'info');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. DYNAMIC KPIS, EXECUTIVE SUMMARY & ANOMALY/CONCENTRATION ALERTS
+    // -------------------------------------------------------------------------
+    function computeMetrics(dataset) {
+      const txnCount = dataset.length;
+      const grossRev = dataset.reduce((s, r) => s + r.Monthly_Revenue, 0);
+
+      const activeRows = dataset.filter(r => !isCancelledStatus(r.Subscription_Status));
+      const cancelledRows = dataset.filter(r => isCancelledStatus(r.Subscription_Status));
+
+      const activeNetRev = activeRows.reduce((s, r) => s + r.Monthly_Revenue, 0);
+      const churnedRev = cancelledRows.reduce((s, r) => s + r.Monthly_Revenue, 0);
+
+      const txnChurnPct = txnCount > 0 ? (cancelledRows.length / txnCount) * 100 : 0;
+      const revChurnPct = grossRev > 0 ? (churnedRev / grossRev) * 100 : 0;
+      const netRetentionPct = grossRev > 0 ? (activeNetRev / grossRev) * 100 : 0;
+
+      return {
+        txnCount,
+        activeCount: activeRows.length,
+        cancelledCount: cancelledRows.length,
+        grossRev,
+        activeNetRev,
+        churnedRev,
+        txnChurnPct,
+        revChurnPct,
+        netRetentionPct
+      };
+    }
+
+    function updateKPIsAndSummary() {
+      const m = computeMetrics(filteredDataset);
+
+      document.getElementById('kpiGrossRevenue').textContent = formatMoney(m.grossRev);
+      document.getElementById('kpiGrossSub').textContent = `Avg ${formatMoney(m.txnCount ? m.grossRev / m.txnCount : 0)} / txn`;
+
+      document.getElementById('kpiActiveNetRevenue').textContent = formatMoney(m.activeNetRev);
+      document.getElementById('kpiActiveNetSub').textContent = `${m.netRetentionPct.toFixed(1)}% net retention of gross`;
+
+      document.getElementById('kpiChurnedRevenue').textContent = formatMoney(m.churnedRev);
+      document.getElementById('kpiChurnedSub').textContent = `${m.cancelledCount} cancelled subscription(s)`;
+
+      document.getElementById('kpiTransactions').textContent = m.txnCount.toLocaleString();
+      document.getElementById('kpiTransactionsSub').textContent = `${m.activeCount} Active • ${m.cancelledCount} Cancelled`;
+
+      document.getElementById('kpiTxnChurnRate').textContent = `${m.txnChurnPct.toFixed(1)}%`;
+      document.getElementById('kpiRevChurnRate').textContent = `${m.revChurnPct.toFixed(1)}%`;
+
+      const badge = document.getElementById('kpiChurnBadge');
+      if (m.txnCount === 0) {
+        badge.textContent = 'No Data';
+        badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600';
+      } else if (m.revChurnPct === 0 && m.txnChurnPct === 0) {
+        badge.textContent = 'Zero Churn';
+        badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+      } else if (m.revChurnPct < 15) {
+        badge.textContent = 'Moderate';
+        badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800';
+      } else {
+        badge.textContent = 'High Risk';
+        badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800';
+      }
+
+      renderExecutiveSummaryAndAlerts(m);
+    }
+
+    function renderExecutiveSummaryAndAlerts(m) {
+      const summaryEl = document.getElementById('executiveSummaryText');
+      const alertsEl = document.getElementById('anomalyAlertsList');
+      alertsEl.innerHTML = '';
+
+      if (m.txnCount === 0) {
+        summaryEl.textContent = 'No records match the selected filters. Click "Reset Filters" to view all uploaded transactions.';
+        return;
+      }
+
+      // Group by Region & Product Tier
+      const regionMap = {};
+      const tierMap = {};
+      filteredDataset.forEach(r => {
+        if (!regionMap[r.Region]) regionMap[r.Region] = { gross: 0, activeNet: 0, churned: 0, total: 0, cancels: 0 };
+        regionMap[r.Region].gross += r.Monthly_Revenue;
+        regionMap[r.Region].total += 1;
+        if (isCancelledStatus(r.Subscription_Status)) {
+          regionMap[r.Region].churned += r.Monthly_Revenue;
+          regionMap[r.Region].cancels += 1;
+        } else {
+          regionMap[r.Region].activeNet += r.Monthly_Revenue;
+        }
+
+        if (!tierMap[r.Product_Tier]) tierMap[r.Product_Tier] = { gross: 0, activeNet: 0, churned: 0, total: 0, cancels: 0 };
+        tierMap[r.Product_Tier].gross += r.Monthly_Revenue;
+        tierMap[r.Product_Tier].total += 1;
+        if (isCancelledStatus(r.Subscription_Status)) {
+          tierMap[r.Product_Tier].churned += r.Monthly_Revenue;
+          tierMap[r.Product_Tier].cancels += 1;
+        } else {
+          tierMap[r.Product_Tier].activeNet += r.Monthly_Revenue;
+        }
+      });
+
+      const topRegion = Object.entries(regionMap).sort((a, b) => b[1].activeNet - a[1].activeNet)[0];
+      const topTier = Object.entries(tierMap).sort((a, b) => b[1].activeNet - a[1].activeNet)[0];
+
+      summaryEl.textContent =
+        `Across ${m.txnCount} transactions, Total Gross Revenue is ${formatMoney(m.grossRev)}, yielding ${formatMoney(m.activeNetRev)} in Active Net Revenue and ${formatMoney(m.churnedRev)} in Churned Revenue ` +
+        `(Transaction Churn: ${m.txnChurnPct.toFixed(1)}% | Revenue Churn: ${m.revChurnPct.toFixed(1)}%). ` +
+        `Top active revenue is led by ${topRegion ? topRegion[0] : 'N/A'} (${formatMoney(topRegion ? topRegion[1].activeNet : 0)}) and ${topTier ? topTier[0] : 'N/A'} (${formatMoney(topTier ? topTier[1].activeNet : 0)}).`;
+
+      const alerts = [];
+
+      // Check Region concentration & 100% cancellation
+      Object.entries(regionMap).forEach(([reg, v]) => {
+        if (v.total > 0 && v.cancels === v.total) {
+          alerts.push({
+            level: 'rose',
+            text: `100% Cancellation in ${reg} (${v.cancels}/${v.total} txns, ${formatMoney(v.churned)} churned)`
+          });
+        }
+        if (m.churnedRev > 0 && (v.churned / m.churnedRev) > 0.5) {
+          alerts.push({
+            level: 'rose',
+            text: `${reg} drives ${((v.churned / m.churnedRev) * 100).toFixed(0)}% of Churned Revenue (${formatMoney(v.churned)})`
+          });
+        }
+      });
+
+      // Check Tier concentration & 100% cancellation
+      Object.entries(tierMap).forEach(([tier, v]) => {
+        if (v.total > 0 && v.cancels === v.total) {
+          alerts.push({
+            level: 'rose',
+            text: `100% Cancellation in ${tier} tier (${v.cancels}/${v.total} txns)`
+          });
+        }
+        if (m.churnedRev > 0 && (v.churned / m.churnedRev) > 0.5) {
+          alerts.push({
+            level: 'amber',
+            text: `${tier} drives ${((v.churned / m.churnedRev) * 100).toFixed(0)}% of Churned Revenue (${formatMoney(v.churned)})`
+          });
+        }
+        if (m.activeNetRev > 0 && (v.activeNet / m.activeNetRev) > 0.6) {
+          alerts.push({
+            level: 'indigo',
+            text: `Revenue Concentration: ${tier} accounts for ${((v.activeNet / m.activeNetRev) * 100).toFixed(0)}% of Active Net Revenue`
+          });
+        }
+      });
+
+      if (alerts.length === 0 && m.txnCount > 0) {
+        alerts.push({
+          level: 'emerald',
+          text: 'No severe single-segment churn (>50% share or 100% cancellation) or >60% tier concentration anomalies detected.'
+        });
+      }
+
+      alerts.forEach(a => {
+        const styleMap = {
+          rose: 'bg-rose-500/20 border-rose-400/40 text-rose-200',
+          amber: 'bg-amber-500/20 border-amber-400/40 text-amber-200',
+          indigo: 'bg-indigo-500/20 border-indigo-400/40 text-indigo-200',
+          emerald: 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+        };
+        const span = document.createElement('span');
+        span.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium ${styleMap[a.level]}`;
+        span.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i><span>${escapeHtml(a.text)}</span>`;
+        alertsEl.appendChild(span);
+      });
+
+      lucide.createIcons();
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. CHARTS (EXPLICITLY SEPARATING ACTIVE NET VS CHURNED REVENUE)
+    // -------------------------------------------------------------------------
+    function renderAllOverviewCharts() {
+      renderMonthlyTrendChart();
+      renderStatusBreakdownChart();
+      renderRegionPerfChart();
+      renderTierPerfChart();
+    }
+
+    function renderMonthlyTrendChart() {
+      const ctx = document.getElementById('chartMonthlyTrend').getContext('2d');
+      const months = [...new Set(filteredDataset.map(r => r.Month))].sort();
+      const theme = getChartThemeColors();
+
+      const activeSeries = months.map(m =>
+        filteredDataset.filter(r => r.Month === m && !isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0)
+      );
+      const churnedSeries = months.map(m =>
+        filteredDataset.filter(r => r.Month === m && isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0)
+      );
+
+      if (chartMonthly) chartMonthly.destroy();
+
+      chartMonthly = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: months,
+          datasets: [
+            {
+              label: 'Active Net Revenue',
+              data: activeSeries,
+              backgroundColor: '#10b981',
+              borderRadius: 6
+            },
+            {
+              label: 'Churned Revenue',
+              data: churnedSeries,
+              backgroundColor: '#f43f5e',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top', labels: { color: theme.text, usePointStyle: true, boxWidth: 8, font: { family: 'Inter', size: 12 } } },
+            tooltip: {
+              callbacks: { label: c => `${c.dataset.label}: ${formatMoney(c.parsed.y)}` }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: theme.text } },
+            y: {
+              beginAtZero: true,
+              grid: { color: theme.grid },
+              ticks: { color: theme.text, callback: v => formatMoney(v) }
+            }
+          }
+        }
+      });
+    }
+
+    function renderStatusBreakdownChart() {
+      const ctx = document.getElementById('chartStatusBreakdown').getContext('2d');
+      const theme = getChartThemeColors();
+      const m = computeMetrics(filteredDataset);
+
+      if (chartStatus) chartStatus.destroy();
+
+      chartStatus = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: [
+            `Active Net Revenue (${m.activeCount} txns)`,
+            `Churned Revenue (${m.cancelledCount} txns)`
+          ],
+          datasets: [{
+            data: [m.activeNetRev, m.churnedRev],
+            backgroundColor: ['#10b981', '#f43f5e'],
+            borderColor: theme.border,
+            borderWidth: 2,
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: {
+            legend: { position: 'bottom', labels: { color: theme.text, usePointStyle: true, padding: 14, font: { family: 'Inter', size: 12 } } },
+            tooltip: {
+              callbacks: {
+                label: c => {
+                  const total = c.dataset.data.reduce((a, b) => a + b, 0);
+                  const pct = total > 0 ? ((c.parsed / total) * 100).toFixed(1) : '0.0';
+                  return `${c.label}: ${formatMoney(c.parsed)} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderRegionPerfChart() {
+      const ctx = document.getElementById('chartRegionPerf').getContext('2d');
+      const theme = getChartThemeColors();
+      const regions = [...new Set(rawDataset.map(r => r.Region))].sort();
+
+      const activeByReg = regions.map(reg =>
+        filteredDataset.filter(r => r.Region === reg && !isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0)
+      );
+      const churnedByReg = regions.map(reg =>
+        filteredDataset.filter(r => r.Region === reg && isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0)
+      );
+
+      if (chartRegion) chartRegion.destroy();
+
+      chartRegion = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: regions,
+          datasets: [
+            {
+              label: 'Active Net Revenue',
+              data: activeByReg,
+              backgroundColor: '#4f46e5',
+              borderRadius: 6
+            },
+            {
+              label: 'Churned Revenue',
+              data: churnedByReg,
+              backgroundColor: '#f43f5e',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (evt, els) => {
+            if (els.length > 0) {
+              const clickedReg = regions[els[0].index];
+              const sel = document.getElementById('filterRegion');
+              sel.value = sel.value === clickedReg ? 'ALL' : clickedReg;
+              applyFilters();
+            }
+          },
+          plugins: {
+            legend: { position: 'top', labels: { color: theme.text, usePointStyle: true, boxWidth: 8, font: { family: 'Inter', size: 12 } } },
+            tooltip: {
+              callbacks: { label: c => `${c.dataset.label}: ${formatMoney(c.parsed.y)}` }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: theme.text } },
+            y: {
+              beginAtZero: true,
+              grid: { color: theme.grid },
+              ticks: { color: theme.text, callback: v => formatMoney(v) }
+            }
+          }
+        }
+      });
+    }
+
+    function renderTierPerfChart() {
+      const ctx = document.getElementById('chartTierPerf').getContext('2d');
+      const theme = getChartThemeColors();
+      const tiers = [...new Set(rawDataset.map(r => r.Product_Tier))].sort();
+
+      const activeByTier = tiers.map(t =>
+        filteredDataset.filter(r => r.Product_Tier === t && !isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0)
+      );
+      const churnedByTier = tiers.map(t =>
+        filteredDataset.filter(r => r.Product_Tier === t && isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0)
+      );
+      const txnCountByTier = tiers.map(t =>
+        filteredDataset.filter(r => r.Product_Tier === t).length
+      );
+
+      if (chartTier) chartTier.destroy();
+
+      chartTier = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: tiers,
+          datasets: [
+            {
+              label: 'Active Net Revenue',
+              data: activeByTier,
+              backgroundColor: '#10b981',
+              borderRadius: 6,
+              yAxisID: 'yRev'
+            },
+            {
+              label: 'Churned Revenue',
+              data: churnedByTier,
+              backgroundColor: '#f43f5e',
+              borderRadius: 6,
+              yAxisID: 'yRev'
+            },
+            {
+              label: 'Transactions (Count)',
+              data: txnCountByTier,
+              type: 'line',
+              borderColor: '#0ea5e9',
+              backgroundColor: '#0ea5e9',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              yAxisID: 'yCnt'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top', labels: { color: theme.text, usePointStyle: true, boxWidth: 8, font: { family: 'Inter', size: 12 } } },
+            tooltip: {
+              callbacks: {
+                label: c => c.dataset.yAxisID === 'yCnt'
+                  ? `${c.dataset.label}: ${c.parsed.y} txns`
+                  : `${c.dataset.label}: ${formatMoney(c.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: theme.text } },
+            yRev: {
+              type: 'linear',
+              position: 'left',
+              beginAtZero: true,
+              grid: { color: theme.grid },
+              ticks: { color: theme.text, callback: v => formatMoney(v) }
+            },
+            yCnt: {
+              type: 'linear',
+              position: 'right',
+              beginAtZero: true,
+              grid: { drawOnChartArea: false },
+              ticks: { color: '#0ea5e9', precision: 0 }
+            }
+          }
+        }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. TRANSACTION LEDGER (SEARCH, SORT, PAGINATE, EXPORT CSV)
+    // -------------------------------------------------------------------------
+    function handleLedgerSearch() {
+      const q = document.getElementById('ledgerSearch').value.trim().toLowerCase();
+      if (!q) {
+        ledgerSearchedDataset = [...filteredDataset];
+      } else {
+        ledgerSearchedDataset = filteredDataset.filter(r =>
+          r.Transaction_ID.toLowerCase().includes(q) ||
+          r.Date.toLowerCase().includes(q) ||
+          r.Region.toLowerCase().includes(q) ||
+          r.Product_Tier.toLowerCase().includes(q) ||
+          r.Subscription_Status.toLowerCase().includes(q) ||
+          String(r.Monthly_Revenue).includes(q)
+        );
+      }
+      currentPage = 1;
+      sortAndRenderLedger();
+    }
+
+    function sortLedger(field) {
+      if (sortField === field) {
+        sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+      } else {
+        sortField = field;
+        sortDirection = 'asc';
+      }
+      sortAndRenderLedger();
+    }
+
+    function sortAndRenderLedger() {
+      ledgerSearchedDataset.sort((a, b) => {
+        const valA = a[sortField];
+        const valB = b[sortField];
+        if (typeof valA === 'number' && typeof valB === 'number') {
+          return sortDirection === 'asc' ? valA - valB : valB - valA;
+        }
+        const sA = String(valA).toLowerCase();
+        const sB = String(valB).toLowerCase();
+        if (sA < sB) return sortDirection === 'asc' ? -1 : 1;
+        if (sA > sB) return sortDirection === 'asc' ? 1 : -1;
+        return 0;
+      });
+      renderLedgerTable();
+    }
+
+    function renderLedgerTable() {
+      const tbody = document.getElementById('ledgerTableBody');
+      const totalItems = ledgerSearchedDataset.length;
+      const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      const start = (currentPage - 1) * pageSize;
+      const pageItems = ledgerSearchedDataset.slice(start, start + pageSize);
+
+      document.getElementById('ledgerSubtitle').textContent =
+        `Showing ${totalItems.toLocaleString()} matching record${totalItems === 1 ? '' : 's'} (values in ${currentCurrency})`;
+      document.getElementById('paginationInfo').textContent =
+        `Page ${currentPage} of ${totalPages} (${totalItems} total)`;
+
+      document.getElementById('prevPageBtn').disabled = currentPage <= 1;
+      document.getElementById('nextPageBtn').disabled = currentPage >= totalPages;
+
+      if (pageItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-sm text-slate-400">No matching transactions found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = pageItems.map(row => {
+        const cancelled = isCancelledStatus(row.Subscription_Status);
+        const badge = cancelled
+          ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>${escapeHtml(row.Subscription_Status)}</span>`
+          : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${escapeHtml(row.Subscription_Status)}</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition">
+            <td class="py-3 px-4 font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">${escapeHtml(row.Transaction_ID)}</td>
+            <td class="py-3 px-4 text-slate-600 dark:text-slate-400">${escapeHtml(row.Date)}</td>
+            <td class="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">${escapeHtml(row.Region)}</td>
+            <td class="py-3 px-4 text-slate-700 dark:text-slate-300">${escapeHtml(row.Product_Tier)}</td>
+            <td class="py-3 px-4 text-right font-semibold text-slate-900 dark:text-white">${formatMoney(row.Monthly_Revenue)}</td>
+            <td class="py-3 px-4">${badge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function changePage(delta) {
+      currentPage += delta;
+      renderLedgerTable();
+    }
+
+    function exportFilteredCsv() {
+      if (ledgerSearchedDataset.length === 0) {
+        showToast('No filtered rows to export.', 'error');
+        return;
+      }
+      const csvLines = [
+        REQUIRED_COLUMNS.join(','),
+        ...ledgerSearchedDataset.map(r =>
+          REQUIRED_COLUMNS.map(col => `"${String(r[col]).replace(/"/g, '""')}"`).join(',')
+        )
+      ];
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `filtered_subscriptions_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${ledgerSearchedDataset.length} filtered rows to CSV.`, 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. PAGE NAVIGATION (OVERVIEW VS PREDICTIVE ANALYTICS)
+    // -------------------------------------------------------------------------
+    function switchPage(page) {
+      if (!hasUploadedData) return;
+
+      const ovSec = document.getElementById('pageOverview');
+      const prSec = document.getElementById('pagePredictive');
+      const tabOv = document.getElementById('tabOverview');
+      const tabPr = document.getElementById('tabPredictive');
+
+      if (page === 'overview') {
+        ovSec.classList.remove('hidden');
+        prSec.classList.add('hidden');
+        tabOv.className = 'flex items-center gap-2 py-3 px-1 border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 font-semibold text-sm whitespace-nowrap transition cursor-pointer';
+        tabPr.className = 'flex items-center gap-2 py-3 px-1 border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 font-medium text-sm whitespace-nowrap transition cursor-pointer';
+        renderAllOverviewCharts();
+      } else {
+        ovSec.classList.add('hidden');
+        prSec.classList.remove('hidden');
+        tabPr.className = 'flex items-center gap-2 py-3 px-1 border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 font-semibold text-sm whitespace-nowrap transition cursor-pointer';
+        tabOv.className = 'flex items-center gap-2 py-3 px-1 border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 font-medium text-sm whitespace-nowrap transition cursor-pointer';
+        updatePredictiveEngine();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. PREDICTIVE ANALYTICS & WHAT-IF SIMULATOR ENGINE
+    // -------------------------------------------------------------------------
+    function getNextThreeMonths(lastMonthStr) {
+      const match = /^(\d{4})-(\d{2})$/.exec(lastMonthStr || '');
+      let year = match ? parseInt(match[1], 10) : 2026;
+      let month = match ? parseInt(match[2], 10) : 9;
+
+      const out = [];
+      for (let i = 1; i <= 3; i++) {
+        month += 1;
+        if (month > 12) {
+          month = 1;
+          year += 1;
+        }
+        out.push(`${year}-${String(month).padStart(2, '0')}`);
+      }
+      return out;
+    }
+
+    function fitLinearTrend(values) {
+      const n = values.length;
+      if (n === 0) return { slope: 0, intercept: 0 };
+      if (n === 1) return { slope: 0, intercept: values[0] };
+
+      let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+      for (let i = 0; i < n; i++) {
+        sumX += i;
+        sumY += values[i];
+        sumXY += i * values[i];
+        sumXX += i * i;
+      }
+      const denom = (n * sumXX - sumX * sumX);
+      const slope = denom !== 0 ? (n * sumXY - sumX * sumY) / denom : 0;
+      const intercept = (sumY - slope * sumX) / n;
+      return { slope, intercept };
+    }
+
+    function resetSimulators() {
+      document.getElementById('simChurnRecovery').value = 0;
+      document.getElementById('simAcquisitionGrowth').value = 0;
+      document.getElementById('simPriceExpansion').value = 0;
+      updatePredictiveEngine();
+      showToast('What-if levers reset to 0%, 0%, 0%.', 'info');
+    }
+
+    function updatePredictiveEngine() {
+      if (!hasUploadedData) return;
+
+      const churnRecoveryPct = Number(document.getElementById('simChurnRecovery').value);
+      const acqGrowthPct = Number(document.getElementById('simAcquisitionGrowth').value);
+      const priceExpansionPct = Number(document.getElementById('simPriceExpansion').value);
+
+      document.getElementById('simChurnRecoveryVal').textContent = `${churnRecoveryPct}%`;
+      document.getElementById('simAcquisitionGrowthVal').textContent = `${acqGrowthPct > 0 ? '+' : ''}${acqGrowthPct}%`;
+      document.getElementById('simPriceExpansionVal').textContent = `${priceExpansionPct > 0 ? '+' : ''}${priceExpansionPct}%`;
+
+      const months = [...new Set(rawDataset.map(r => r.Month))].sort();
+      const histActiveNet = months.map(m =>
+        rawDataset.filter(r => r.Month === m && !isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0)
+      );
+      const histChurned = months.map(m =>
+        rawDataset.filter(r => r.Month === m && isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0)
+      );
+
+      const futureMonths = getNextThreeMonths(months[months.length - 1]);
+      document.getElementById('forecastHorizonLabel').textContent =
+        `Forecasting ${futureMonths[0]}, ${futureMonths[1]}, ${futureMonths[2]}`;
+
+      const activeTrend = fitLinearTrend(histActiveNet);
+      const churnTrend = fitLinearTrend(histChurned);
+      const nHist = histActiveNet.length;
+
+      const baselineFutureActive = [];
+      const simulatedFutureActive = [];
+      const simulatedFutureChurned = [];
+      const periodSummaryLines = [];
+
+      for (let step = 0; step < 3; step++) {
+        const idx = nHist + step;
+        // Exact unadjusted baseline linear trend
+        const baseActive = Math.max(0, activeTrend.intercept + activeTrend.slope * idx);
+        const baseChurn = Math.max(0, churnTrend.intercept + churnTrend.slope * idx);
+        baselineFutureActive.push(baseActive);
+
+        // If all sliders are 0, simulated equals baseline identically
+        const acqFactor = Math.pow(1 + acqGrowthPct / 100, step + 1);
+        const priceFactor = 1 + priceExpansionPct / 100;
+        const recoveredFromChurn = baseChurn * (churnRecoveryPct / 100);
+        const remainingChurn = Math.max(0, baseChurn * (1 - churnRecoveryPct / 100));
+
+        const simActive = Math.max(0, (baseActive * acqFactor * priceFactor) + recoveredFromChurn);
+        simulatedFutureActive.push(simActive);
+        simulatedFutureChurned.push(remainingChurn);
+
+        periodSummaryLines.push(
+          `<div class="flex justify-between"><span><strong>${futureMonths[step]}:</strong> Active ${formatMoney(simActive)}</span><span class="text-rose-600 dark:text-rose-400">Churned ${formatMoney(remainingChurn)}</span></div>`
+        );
+      }
+
+      const baseline3Total = baselineFutureActive.reduce((a, b) => a + b, 0);
+      const simulated3Total = simulatedFutureActive.reduce((a, b) => a + b, 0);
+      const delta3 = simulated3Total - baseline3Total;
+      const deltaPct = baseline3Total > 0 ? (delta3 / baseline3Total) * 100 : 0;
+
+      const projChurned3 = simulatedFutureChurned.reduce((a, b) => a + b, 0);
+      const projGross3 = simulated3Total + projChurned3;
+      const projRevChurnPct = projGross3 > 0 ? (projChurned3 / projGross3) * 100 : 0;
+
+      document.getElementById('predBaselineTotal').textContent = formatMoney(baseline3Total);
+      document.getElementById('predSimulatedTotal').textContent = formatMoney(simulated3Total);
+
+      const deltaEl = document.getElementById('predNetGain');
+      deltaEl.textContent = formatSignedMoney(delta3);
+      deltaEl.className = `text-2xl sm:text-3xl font-bold mt-2 ${delta3 >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`;
+      document.getElementById('predNetGainPct').textContent = `${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}% vs. unadjusted baseline`;
+
+      document.getElementById('predProjectedChurnRev').textContent = formatMoney(projChurned3);
+      document.getElementById('predProjectedChurnRate').textContent = `${projRevChurnPct.toFixed(1)}% projected revenue churn`;
+
+      document.getElementById('periodForecastSummary').innerHTML =
+        `<div class="font-semibold text-slate-800 dark:text-slate-200 mb-1">Period-by-Period Simulated Output:</div>` + periodSummaryLines.join('');
+
+      renderForecastChart(months, histActiveNet, histChurned, futureMonths, baselineFutureActive, simulatedFutureActive, simulatedFutureChurned);
+      renderTierForecastTable(churnRecoveryPct, acqGrowthPct, priceExpansionPct, Math.max(1, months.length));
+    }
+
+    function renderForecastChart(histMonths, histActive, histChurned, futureMonths, baseFuture, simFuture, simChurned) {
+      const ctx = document.getElementById('chartForecastLine').getContext('2d');
+      const theme = getChartThemeColors();
+      const labels = [...histMonths, ...futureMonths];
+      const nHist = histMonths.length;
+      const lastActive = histActive[nHist - 1] ?? 0;
+      const lastChurned = histChurned[nHist - 1] ?? 0;
+
+      const histActiveSeries = [...histActive, null, null, null];
+      const baseForecastSeries = [...Array(Math.max(0, nHist - 1)).fill(null), lastActive, ...baseFuture];
+      const simForecastSeries = [...Array(Math.max(0, nHist - 1)).fill(null), lastActive, ...simFuture];
+      const churnSeries = [...histChurned.slice(0, Math.max(0, nHist - 1)), lastChurned, ...simChurned];
+
+      if (chartForecast) chartForecast.destroy();
+
+      chartForecast = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Historical Active Net',
+              data: histActiveSeries,
+              borderColor: theme.linePrimary,
+              backgroundColor: theme.linePrimary,
+              borderWidth: 2.5,
+              pointRadius: 4,
+              tension: 0.25
+            },
+            {
+              label: 'Baseline Forecast (Active Net)',
+              data: baseForecastSeries,
+              borderColor: '#94a3b8',
+              borderDash: [6, 6],
+              borderWidth: 2,
+              pointRadius: 4,
+              tension: 0.25
+            },
+            {
+              label: 'Simulated Forecast (Active Net)',
+              data: simForecastSeries,
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.12)',
+              fill: true,
+              borderWidth: 3,
+              pointRadius: 5,
+              tension: 0.25
+            },
+            {
+              label: 'Churned Revenue (Hist & Proj)',
+              data: churnSeries,
+              borderColor: '#f43f5e',
+              backgroundColor: '#f43f5e',
+              borderDash: [3, 3],
+              borderWidth: 2,
+              pointRadius: 3,
+              tension: 0.25
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top', labels: { color: theme.text, usePointStyle: true, boxWidth: 8, font: { family: 'Inter', size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: c => c.parsed.y !== null ? `${c.dataset.label}: ${formatMoney(c.parsed.y)}` : null
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: theme.text } },
+            y: {
+              beginAtZero: false,
+              grid: { color: theme.grid },
+              ticks: { color: theme.text, callback: v => formatMoney(v) }
+            }
+          }
+        }
+      });
+    }
+
+    function renderTierForecastTable(churnRecoveryPct, acqGrowthPct, priceExpansionPct, numHistMonths) {
+      const tbody = document.getElementById('tierForecastTableBody');
+      const tiers = [...new Set(rawDataset.map(r => r.Product_Tier))].sort();
+
+      tbody.innerHTML = tiers.map(tier => {
+        const tierRows = rawDataset.filter(r => r.Product_Tier === tier);
+        const avgActivePerMonth = tierRows.filter(r => !isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0) / numHistMonths;
+        const avgChurnPerMonth = tierRows.filter(r => isCancelledStatus(r.Subscription_Status)).reduce((s, r) => s + r.Monthly_Revenue, 0) / numHistMonths;
+
+        const base3 = avgActivePerMonth * 3;
+        let sim3 = 0;
+        for (let step = 0; step < 3; step++) {
+          const acqF = Math.pow(1 + acqGrowthPct / 100, step + 1);
+          const priceF = 1 + priceExpansionPct / 100;
+          const rec = avgChurnPerMonth * (churnRecoveryPct / 100);
+          sim3 += (avgActivePerMonth * acqF * priceF) + rec;
+        }
+        const delta = sim3 - base3;
+
+        return `
+          <tr>
+            <td class="py-2.5 px-2 font-semibold text-slate-800 dark:text-slate-200">${escapeHtml(tier)}</td>
+            <td class="py-2.5 px-2 text-right text-slate-600 dark:text-slate-400">${formatMoney(base3)}</td>
+            <td class="py-2.5 px-2 text-right font-bold text-indigo-700 dark:text-indigo-400">${formatMoney(sim3)}</td>
+            <td class="py-2.5 px-2 text-right font-semibold ${delta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+              ${formatSignedMoney(delta)}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. CLIENT-SIDE FILE UPLOAD (.XLSX / .XLS / .CSV) & SAMPLE CSV TEMPLATE
+    // -------------------------------------------------------------------------
+    function openUploadModal() {
+      document.getElementById('uploadErrorBox').classList.add('hidden');
+      document.getElementById('uploadModal').classList.remove('hidden');
+    }
+
+    function closeUploadModal() {
+      document.getElementById('uploadModal').classList.add('hidden');
+    }
+
+    function loadSampleTestDataset() {
+      loadDataset(SAMPLE_TEST_ROWS, 'Q3_Sample_Dataset.csv (Test Helper)', 'Sample');
+      closeUploadModal();
+      document.getElementById('landingErrorBox').classList.add('hidden');
+    }
+
+    function downloadSampleCsvTemplate() {
+      const csvLines = [
+        REQUIRED_COLUMNS.join(','),
+        ...SAMPLE_TEST_ROWS.map(r =>
+          REQUIRED_COLUMNS.map(col => `"${String(r[col]).replace(/"/g, '""')}"`).join(',')
+        )
+      ];
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'subscription_schema_template.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded subscription_schema_template.csv', 'success');
+    }
+
+    function handleFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (file) processUploadedFile(file);
+      event.target.value = '';
+    }
+
+    function bindDropZone(elId) {
+      const zone = document.getElementById(elId);
+      if (!zone) return;
+      zone.addEventListener('dragover', e => {
+        e.preventDefault();
+        zone.classList.add('border-indigo-500');
+      });
+      zone.addEventListener('dragleave', () => {
+        zone.classList.remove('border-indigo-500');
+      });
+      zone.addEventListener('drop', e => {
+        e.preventDefault();
+        zone.classList.remove('border-indigo-500');
+        const f = e.dataTransfer?.files?.[0];
+        if (f) processUploadedFile(f);
+      });
+    }
+
+    function displayUploadError(msg) {
+      const modalErr = document.getElementById('uploadErrorBox');
+      const landingErr = document.getElementById('landingErrorBox');
+      if (!document.getElementById('uploadModal').classList.contains('hidden')) {
+        modalErr.textContent = msg;
+        modalErr.classList.remove('hidden');
+      } else {
+        landingErr.textContent = msg;
+        landingErr.classList.remove('hidden');
+      }
+    }
+
+    function clearUploadErrors() {
+      document.getElementById('uploadErrorBox').classList.add('hidden');
+      document.getElementById('landingErrorBox').classList.add('hidden');
+    }
+
+    function processUploadedFile(file) {
+      clearUploadErrors();
+
+      if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+        displayUploadError('Unsupported file format. Please upload a valid .xlsx, .xls, or .csv file.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const bytes = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(bytes, { type: 'array' });
+
+          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+            throw new Error('No sheets found in the uploaded file.');
+          }
+
+          // Prefer 'Data' sheet if present (case-insensitive check for 'Data', fallback to first sheet)
+          const exactDataSheet = workbook.SheetNames.find(s => s === 'Data') ||
+            workbook.SheetNames.find(s => s.toLowerCase() === 'data');
+          const sheetName = exactDataSheet || workbook.SheetNames[0];
+
+          const sheet = workbook.Sheets[sheetName];
+          const jsonRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+          loadDataset(jsonRows, file.name, sheetName);
+          closeUploadModal();
+        } catch (err) {
+          displayUploadError(err.message || 'Unable to parse uploaded file.');
+        }
+      };
+      reader.onerror = function () {
+        displayUploadError('Browser failed while reading the file.');
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. ASK AI PANEL (ZERO-KEY LOCAL ENGINE + OPTIONAL SESSION GEMINI KEY)
+    // -------------------------------------------------------------------------
+    function toggleAiDrawer(open) {
+      if (!hasUploadedData && open) {
+        showToast('Upload a dataset first to query with Ask AI.', 'error');
+        return;
+      }
+      const drawer = document.getElementById('aiDrawer');
+      const backdrop = document.getElementById('aiDrawerBackdrop');
+      if (open) {
+        backdrop.classList.remove('hidden');
+        drawer.classList.remove('translate-x-full');
+        setTimeout(() => document.getElementById('aiQuestionInput').focus(), 200);
+      } else {
+        backdrop.classList.add('hidden');
+        drawer.classList.add('translate-x-full');
+      }
+    }
+
+    function setAiScope(scope) {
+      aiQueryScope = scope;
+      const fBtn = document.getElementById('scopeFilteredBtn');
+      const aBtn = document.getElementById('scopeAllBtn');
+      const sub = document.getElementById('aiScopeSubtitle');
+
+      if (scope === 'filtered') {
+        fBtn.className = 'px-2 py-0.5 rounded-md font-semibold bg-indigo-600 text-white cursor-pointer';
+        aBtn.className = 'px-2 py-0.5 rounded-md font-medium text-slate-600 dark:text-slate-300 cursor-pointer';
+        sub.textContent = 'Queries active filtered dataset locally';
+      } else {
+        aBtn.className = 'px-2 py-0.5 rounded-md font-semibold bg-indigo-600 text-white cursor-pointer';
+        fBtn.className = 'px-2 py-0.5 rounded-md font-medium text-slate-600 dark:text-slate-300 cursor-pointer';
+        sub.textContent = 'Queries full uploaded dataset locally';
+      }
+    }
+
+    function getAiTargetDataset() {
+      if (aiQueryScope === 'all') return rawDataset;
+      return filteredDataset.length > 0 ? filteredDataset : rawDataset;
+    }
+
+    function toggleApiKeySection() {
+      document.getElementById('apiKeySection').classList.toggle('hidden');
+    }
+
+    function updateAiModeLabel() {
+      const key = document.getElementById('geminiApiKeyInput').value.trim();
+      const label = document.getElementById('aiModeStatusLabel');
+      label.textContent = key
+        ? 'Engine: Gemini API (Session Key Active)'
+        : 'Engine: Zero-Key Local Engine (Default)';
+    }
+
+    function clearGeminiKey() {
+      document.getElementById('geminiApiKeyInput').value = '';
+      updateAiModeLabel();
+    }
+
+    function askAiFromSummary() {
+      toggleAiDrawer(true);
+      sendSuggestedPrompt('Give me an executive summary and anomaly check');
+    }
+
+    function sendSuggestedPrompt(text) {
+      document.getElementById('aiQuestionInput').value = text;
+      handleAiSubmit(new Event('submit'));
+    }
+
+    async function handleAiSubmit(event) {
+      event.preventDefault();
+      if (!hasUploadedData) {
+        showToast('Upload a dataset first.', 'error');
+        return;
+      }
+
+      const input = document.getElementById('aiQuestionInput');
+      const question = input.value.trim();
+      if (!question) return;
+
+      appendChatMessage('user', question);
+      input.value = '';
+
+      const apiKey = document.getElementById('geminiApiKeyInput').value.trim();
+      const typingId = appendChatMessage('ai', '<span class="italic text-slate-400">Computing exact metrics locally...</span>');
+
+      try {
+        const targetData = getAiTargetDataset();
+        const html = apiKey
+          ? await queryGeminiWithMetrics(apiKey, question, targetData)
+          : runZeroKeyLocalEngine(question, targetData);
+        updateChatMessage(typingId, html);
+      } catch (err) {
+        const fallbackHtml = runZeroKeyLocalEngine(question, getAiTargetDataset());
+        updateChatMessage(
+          typingId,
+          `<div class="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-lg p-2 mb-2">Gemini API unavailable (${escapeHtml(err.message)}). Using zero-key local engine:</div>` + fallbackHtml
+        );
+      }
+    }
+
+    function appendChatMessage(sender, htmlContent) {
+      const container = document.getElementById('aiChatMessages');
+      const id = 'ai-msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+      const div = document.createElement('div');
+      div.id = id;
+
+      if (sender === 'user') {
+        div.className = 'ml-8 bg-indigo-600 text-white rounded-2xl rounded-tr-xs p-3.5 text-xs sm:text-sm shadow-2xs';
+        div.textContent = htmlContent;
+      } else {
+        div.className = 'mr-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 rounded-2xl rounded-tl-xs p-3.5 text-xs sm:text-sm shadow-2xs leading-relaxed';
+        div.innerHTML = `
+          <div class="font-semibold text-indigo-600 dark:text-indigo-400 text-xs mb-1 flex items-center gap-1">
+            <i data-lucide="bot" class="w-3.5 h-3.5"></i> Analyst Response
+          </div>
+          <div class="ai-body">${htmlContent}</div>
+        `;
+      }
+
+      container.appendChild(div);
+      container.scrollTop = container.scrollHeight;
+      lucide.createIcons();
+      return id;
+    }
+
+    function updateChatMessage(id, html) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const body = el.querySelector('.ai-body');
+      if (body) body.innerHTML = html;
+      const container = document.getElementById('aiChatMessages');
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function aggregateByKey(dataset, keyField) {
+      const map = {};
+      dataset.forEach(r => {
+        const k = r[keyField];
+        if (!map[k]) map[k] = { gross: 0, activeNet: 0, churned: 0, txns: 0, activeTxns: 0, cancelTxns: 0 };
+        map[k].gross += r.Monthly_Revenue;
+        map[k].txns += 1;
+        if (isCancelledStatus(r.Subscription_Status)) {
+          map[k].churned += r.Monthly_Revenue;
+          map[k].cancelTxns += 1;
+        } else {
+          map[k].activeNet += r.Monthly_Revenue;
+          map[k].activeTxns += 1;
+        }
+      });
+      return map;
+    }
+
+    function runZeroKeyLocalEngine(question, dataset) {
+      const q = question.toLowerCase();
+      const m = computeMetrics(dataset);
+      if (m.txnCount === 0) return 'No transactions in the selected scope.';
+
+      const byRegion = aggregateByKey(dataset, 'Region');
+      const byTier = aggregateByKey(dataset, 'Product_Tier');
+      const byMonth = aggregateByKey(dataset, 'Month');
+
+      // Region breakdown / top-bottom
+      if (q.includes('region') || q.includes('north') || q.includes('south') || q.includes('east') || q.includes('west')) {
+        const sorted = Object.entries(byRegion).sort((a, b) => b[1].activeNet - a[1].activeNet);
+        const top = sorted[0];
+        const bottom = sorted[sorted.length - 1];
+        const items = sorted.map(([reg, v]) => {
+          const rChurn = v.gross > 0 ? ((v.churned / v.gross) * 100).toFixed(1) : '0.0';
+          return `<li><strong>${escapeHtml(reg)}:</strong> Active Net ${formatMoney(v.activeNet)} • Churned ${formatMoney(v.churned)} (${rChurn}% rev churn, ${v.txns} txns)</li>`;
+        }).join('');
+        return `
+          <p class="mb-2"><strong>Top Active Region:</strong> ${escapeHtml(top[0])} (${formatMoney(top[1].activeNet)}) • <strong>Lowest Active:</strong> ${escapeHtml(bottom[0])} (${formatMoney(bottom[1].activeNet)})</p>
+          <ul class="list-disc pl-4 space-y-1">${items}</ul>
+        `;
+      }
+
+      // Tier breakdown / top-bottom
+      if (q.includes('tier') || q.includes('product') || q.includes('enterprise') || q.includes('pro') || q.includes('basic')) {
+        const sorted = Object.entries(byTier).sort((a, b) => b[1].activeNet - a[1].activeNet);
+        const top = sorted[0];
+        const bottom = sorted[sorted.length - 1];
+        const items = sorted.map(([tier, v]) => {
+          const share = m.grossRev > 0 ? ((v.gross / m.grossRev) * 100).toFixed(1) : '0.0';
+          return `<li><strong>${escapeHtml(tier)}:</strong> Gross ${formatMoney(v.gross)} (${share}%) • Active Net ${formatMoney(v.activeNet)} • Churned ${formatMoney(v.churned)} • ${v.txns} txns</li>`;
+        }).join('');
+        return `
+          <p class="mb-2"><strong>Top Tier:</strong> ${escapeHtml(top[0])} (${formatMoney(top[1].activeNet)} active net) • <strong>Lowest Tier:</strong> ${escapeHtml(bottom[0])} (${formatMoney(bottom[1].activeNet)} active net)</p>
+          <ul class="list-disc pl-4 space-y-1">${items}</ul>
+        `;
+      }
+
+      // Monthly trends
+      if (q.includes('month') || q.includes('trend') || q.includes('period') || q.includes('forecast')) {
+        const sorted = Object.entries(byMonth).sort((a, b) => a[0].localeCompare(b[0]));
+        const items = sorted.map(([mo, v]) =>
+          `<li><strong>${escapeHtml(mo)}:</strong> Active Net ${formatMoney(v.activeNet)} vs. Churned ${formatMoney(v.churned)} (${v.txns} txns)</li>`
+        ).join('');
+        return `
+          <p class="mb-2">Monthly Active Net vs. Churned Revenue across ${sorted.length} month(s):</p>
+          <ul class="list-disc pl-4 space-y-1">${items}</ul>
+        `;
+      }
+
+      // Churn / Concentration / Anomalies
+      if (q.includes('churn') || q.includes('cancel') || q.includes('anomal') || q.includes('concentrat') || q.includes('risk')) {
+        const churnedRegs = Object.entries(byRegion).filter(([, v]) => v.churned > 0).sort((a, b) => b[1].churned - a[1].churned);
+        const regSummary = churnedRegs.length > 0
+          ? churnedRegs.map(([r, v]) => `${r}: ${formatMoney(v.churned)} (${v.cancelTxns}/${v.txns} txns)`).join(' • ')
+          : 'None';
+        return `
+          <p class="mb-2"><strong>Transaction Churn:</strong> ${m.txnChurnPct.toFixed(1)}% (${m.cancelledCount}/${m.txnCount} txns) • <strong>Revenue Churn:</strong> ${m.revChurnPct.toFixed(1)}% (${formatMoney(m.churnedRev)} of ${formatMoney(m.grossRev)})</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400"><strong>Churned by Region:</strong> ${escapeHtml(regSummary)}</p>
+        `;
+      }
+
+      // Default Executive Snapshot
+      const avgRev = m.txnCount > 0 ? m.grossRev / m.txnCount : 0;
+      return `
+        <p class="mb-2"><strong>Computed Metrics (${m.txnCount} txns, ${aiQueryScope === 'filtered' ? 'Filtered Scope' : 'Full Dataset'}):</strong></p>
+        <ul class="list-disc pl-4 space-y-1">
+          <li><strong>Total Gross Revenue:</strong> ${formatMoney(m.grossRev)} (Avg ${formatMoney(avgRev)}/txn)</li>
+          <li><strong>Active Net Revenue:</strong> ${formatMoney(m.activeNetRev)} (${m.activeCount} active)</li>
+          <li><strong>Churned Revenue:</strong> ${formatMoney(m.churnedRev)} (${m.cancelledCount} cancelled)</li>
+          <li><strong>Churn Rates:</strong> ${m.txnChurnPct.toFixed(1)}% transaction churn • ${m.revChurnPct.toFixed(1)}% revenue churn</li>
+        </ul>
+      `;
+    }
+
+    async function queryGeminiWithMetrics(apiKey, question, dataset) {
+      const m = computeMetrics(dataset);
+      const payloadSummary = {
+        currency: currentCurrency,
+        fxRate: currentCurrency === 'INR' ? fxRate : 1,
+        metrics: m,
+        byRegion: aggregateByKey(dataset, 'Region'),
+        byTier: aggregateByKey(dataset, 'Product_Tier'),
+        byMonth: aggregateByKey(dataset, 'Month')
+      };
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [{
+              text: `You are an executive SaaS revenue & churn analyst. Answer concisely using ONLY the pre-computed JSON metrics below. Do not invent numbers.\nMetrics JSON:\n${JSON.stringify(payloadSummary)}\n\nQuestion: ${question}`
+            }]
+          }]
+        })
+      });
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error?.message || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response returned.';
+      return escapeHtml(text)
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n/g, '<br>');
+    }
+
+    // -------------------------------------------------------------------------
+    // 13. HELPERS & TOAST NOTIFICATIONS
+    // -------------------------------------------------------------------------
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const styles = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium transition-opacity duration-300 ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    // -------------------------------------------------------------------------
+    // 14. BOOTSTRAP ON LOAD (EMPTY STATE BY DEFAULT)
+    // -------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      bindDropZone('dropZone');
+      bindDropZone('landingDropZone');
+    });
+  </script>
+</body>
+</html>
